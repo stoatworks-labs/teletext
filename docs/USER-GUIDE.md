@@ -17,7 +17,7 @@ than captured from Resolume: the 4:3 safe area centred in a 16:9 frame, the head
 Hold Graphics on, four rows a field. Every colour patch is separated from the next by a column of
 black, because the code that changes the colour takes up a cell.*
 
-> **Before you rely on this:** released at **v0.1.0**, and still early days. The teletext is
+> **Before you rely on this:** this is **v0.1.1**, and still early days. The teletext is
 > measured rather than just asserted, by a harness that drives the plugin class itself and reads each
 > claim back out of the picture it made, at two rasters: the row encoder's realised cost equals an
 > exhaustive search over every control placement, exactly, in integers, on 24 random rows in both
@@ -28,14 +28,17 @@ black, because the code that changes the colour takes up a cell.*
 > show the frame of the field that carried them, through a resize; a forced single-bit error
 > blanks its cell and a forced double-bit error changes the mosaic, with 0 pixels changed outside
 > the cell; and nine deliberate faults are shown to make those checks fail. All 12 controls are
-> shown to change the picture. It has **never been loaded into Resolume on macOS**. The one host
-> it has run in there is the fleet's own test host, `oxbow`, for 120 frames.
+> shown to change the picture. On macOS, Resolume has only driven v0.1.1 through Arena's REST
+> API: it loads in Arena 7.29, and its six presets are listed, each recalls exactly, and each was
+> drawn there as a still on a test picture, never watched moving. The fleet's own test host,
+> `oxbow`, has run it for 120 frames.
 > On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1, with every
 > control matching what the plugin declares. That was on software rendering (win-lab, Mesa
 > llvmpipe, no GPU), so it says nothing about a GPU. Rows per Field and Freeze couldn't be shown
 > moving there, in two runs, because the gate's picture is a still: a still page comes round in
 > under a second at any Rows per Field, and a frozen still is the same still. The harness's
-> `--carriage` check measures the first and its sweep the second.
+> `--carriage` check measures the first and its sweep the second. v0.1.1 on Windows:
+> WINDOWS_PENDING.
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
@@ -188,6 +191,9 @@ transmitter.
 **Freeze** — off by default. Holds the page memory: no field is transmitted while it is on, so the
 picture, errors included, stays exactly as it was, like the Hold key on a teletext remote. The
 source keeps playing underneath; turn Freeze off and the rows catch up as their fields come round.
+From v0.1.1 a frozen page costs almost nothing: with nothing to transmit, the plugin doesn't measure
+or read back the picture at all (at 4K, drawn three times an instant as Resolume draws it, 0.17 ms a
+frame against 7.85 ms before).
 
 ---
 
@@ -222,6 +228,12 @@ teletext: with it on, the picture is no longer eight colours.
 arrived. The transmission keeps running underneath whatever Mix says. The page's own alpha is 1
 (a television is opaque), and Mix blends the whole RGBA.
 
+**Keyed clips.** The plugin ignores the clip's alpha. A keyed clip, one whose transparent parts
+are meant to show the layers below, comes out as a teletext page on black, opaque all over, so at
+Mix 1 nothing below it shows; and at the default 4:3 Grid Fit the bars either side of the page are
+opaque black too, over whatever the layers below hold. Fill does away with the bars, and a layer blend mode such as Add lets the layers
+below show through the black.
+
 ---
 
 ## The page arrives in real time
@@ -231,7 +243,17 @@ When the composition runs slower than the field rate, several fields pass betwee
 each carries its rows, all encoded from the one frame there is; up to four fields a frame are
 run, and a longer gap is treated as a jump and runs only the field it lands on. When it runs
 faster, some frames fall inside a field already transmitted and the page is just shown again.
-Rendering the same moment twice doesn't move the page on.
+Rendering the same moment twice doesn't move the page on. From v0.1.1 such draws don't measure
+or read back the picture either, since there's nothing to send: Resolume draws each
+moment more than once, for its preview, its output and its thumbnails, and only the first pays for
+the read-back.
+
+If the host's clock goes **back** by more than four fields (a restart, a scrub, a clock that
+loops), that's a jump too, and the next draw sends the field it lands on, so the page picks up the
+new picture straight away. Before v0.1.1 the page waited for the clock to catch up with the field
+it had left, and froze for as long as the clock had been running; the browser demo's Restart did
+the same. A smaller step back still waits, so a host whose draws jitter by a frame can't make the
+page run twice.
 
 The page memory is 24 × 40 bytes on the CPU and is never reallocated, so a change of resolution
 doesn't clear it: the rows already received stay, and the next fields bring the new frame in row
@@ -239,19 +261,60 @@ by row.
 
 ---
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the effect's panel, has six
+presets for SW Teletext. Teletext has no Preset control of its own, so all six are Arena-only.
+Each sets **Error Space**, **Hold Graphics**, **Allow Background**, **Separated**, **Rows per
+Field**, **Signal Quality** and **Header**:
+
+- **Clean Broadcast**: the defaults. RGB, Hold Graphics on, backgrounds allowed, contiguous
+  mosaics, four rows a field, a clean signal, the header on. Pick it to get back to the
+  out-of-the-box look.
+- **The Gap Laid Bare**: Hold Graphics and Allow Background off, otherwise the defaults. Every
+  colour change shows its black column, even a solid one: the cost of every code laid bare.
+- **Slow Tear**: one row a field, otherwise the defaults. The page takes 24 fields, nearly half a
+  second, to come round, so a change tears down the page row by row.
+- **Bad Reception**: Signal Quality 0.45, otherwise the defaults. About 9% of bytes arrive with
+  errors: cells blank, a broken colour code loses its colour for the rest of the row, and the odd
+  stray letter appears.
+- **Separated Grid**: separated mosaics and no header, otherwise the defaults. The page becomes a
+  grid of dots, with the Separated code at column 0 of every row.
+- **Live Luma Mosaic**: Luma Weighted error space, all 24 rows a field and no header. The whole
+  page arrives every field, so there's no tear, and brightness is kept at the expense of hue.
+
+`presets/arena.json`, in the source, has the exact names and values; the Encoder, Transmission
+and Display sections above say what each value does.
+
+There's nothing to install. The first time Arena or Avenue loads Teletext, it writes them into
+`Documents/Resolume Arena/Presets/Video Effects/SW Teletext/` (Avenue's own folders in Avenue)
+before Resolume reads that folder, so they're there on the first launch. Loaded anywhere but
+Resolume, it writes nothing. They leave **Grid Fit** (that's your framing), **Page Number** (your
+page), **Freeze** (a performance hold), **Show Codes** (a diagnostic), **Mix** and Arena's own
+Opacity alone. Teletext only replaces a preset it wrote and you haven't changed: edit one and yours
+stays, delete one and it stays gone. Delete the whole `SW Teletext` folder to get them all back,
+or set the environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
+---
+
 ## How it works
 
-Once a frame:
+Once a frame (steps 1 to 4 only on a draw that sends a field):
 
 1. **Cells.** The GPU takes the mean of the source pixels whose centres fall in each sixel's
    rectangle on the output, in linear light: 80 × 72 means. At 4K a sixel is 48 × 36 pixels;
    past 48 a side the taps are strided.
 2. **Read-back.** Those 92 KB are read back to the CPU. This is the one stall in the plugin, and
-   the price of an encoder that is exact.
+   the price of an encoder that is exact. From v0.1.1 it happens only when a field goes out: not
+   on Resolume's repeat draws of one moment, not on a frame inside a field already sent, and not
+   while Freeze is on.
 3. **Encode.** For each row a field carries, the CPU builds a cost table (for every cell, every
    sixel and every palette colour, the squared error in the chosen space, quantised to 1/65536
    and summed in 64-bit integers) and runs the Viterbi programme over 224 row states (mode,
-   foreground, background, Hold): about 0.05 ms a row for both programmes.
+   foreground, background, Hold): about 0.07 ms a row with Hold on, 0.03 ms with it off.
+   From v0.1.1 each row
+   keeps its last encoding and an exact copy of what it was encoded from, so a row whose picture
+   and encoder settings haven't changed (a still, the static part of a clip) isn't encoded again.
 4. **Transmit.** The fields elapsed since the last frame each carry their rows into the page
    memory, through the channel that flips bits.
 5. **Decode.** Every row of the page memory is decoded to what each cell shows (foreground,
@@ -270,19 +333,26 @@ draws exactly the cells the decoder produces.
 ## Performance
 
 Measured by the offline harness on an M4 Max at the defaults, best of three runs of 60 frames
-after a warm-up, `glFinish` both sides, on a GPU and CPU shared with other work:
+after a warm-up, `glFinish` both sides, on a GPU and CPU shared with other work (v0.1.1):
 
-| | ms/frame | % of a 60 fps frame |
-| --- | --- | --- |
-| 1280 × 720 | 0.67 | 4.0% |
-| 1920 × 1080 | 0.86 | 5.2% |
-| 2560 × 1440 | 1.42 | 8.5% |
-| 3840 × 2160 | 2.98 | 17.9% |
+| | ms/frame | % of a 60 fps frame | v0.1.0 |
+| --- | --- | --- | --- |
+| 1280 × 720 | 0.466 | 2.8% | 0.67 |
+| 1920 × 1080 | 0.706 | 4.2% | 0.86 |
+| 2560 × 1440 | 0.998 | 6.0% | 1.42 |
+| 3840 × 2160 | 2.056 | 12.3% | 2.98 |
 
-The figure includes the read-back and the encoder for the rows each field carries. With Rows per
-Field at 24 (the whole page every field), a separate, noisier run gave 1.8–4.9 ms. The 4K cost
-is the cells pass's up to 48 × 48 taps a sixel plus the read-back stall. Nothing was timed inside
-Resolume, and nothing was timed on Windows.
+The figure includes the read-back on each frame that sends a field and the encoder for the rows
+those fields carry whose picture changed; not the upload of the source. The 4K cost is the cells
+pass's up to 48 × 48 taps a sixel plus the read-back stall.
+
+What v0.1.1 saves shows most where Resolume works hardest. At 4K with each frame drawn three
+times, as Resolume draws its preview, its output and its thumbnails, a frame went from about
+7.6 ms to 2.3 ms; under Freeze, from 7.85 ms to 0.17 ms. With Rows per Field at 24 (the whole page
+every field) at 30 fps, it's 0.82 ms at 720p and 2.84 ms at 4K, against 3.35 and 5.45 ms. The
+harness's card is mostly still, which flatters the row cache; on noise, where every row changes,
+v0.1.1 still saves about 1.5 ms a frame. Nothing was timed inside Resolume, and nothing was timed
+on Windows.
 
 ---
 
@@ -309,6 +379,22 @@ nothing should.
 **There's a black border round the page.** Grid Fit is 4:3, the teletext safe area. Fill uses
 the whole frame.
 
+**A keyed clip covers the layers below it.** That's by design: a television is opaque. The plugin
+ignores the clip's alpha, so the keyed clip becomes a page on black, and at Grid Fit 4:3 the bars
+either side are opaque black too. See Keyed clips, under the Display group.
+
+**The page froze after a restart, a scrub or a loop.** From v0.1.1 it shouldn't: a clock that
+goes back by more than four fields is a jump, and the next field brings the new picture in. Before,
+the page waited until the clock caught up. If you still see it, it's a bug worth reporting.
+
+**Resolume stalls for a moment when you add the effect.** From v0.1.1 it shouldn't: creating the
+effect used to start a shell command, a few milliseconds' work, and now takes microseconds.
+
+**On v0.1.0, the page draws wrongly or not at all.** State Resolume left behind could reach the
+plugin's passes (a blend, a scissor, a bound pixel buffer) and spoil the page or stop it drawing.
+From v0.1.1 the plugin sets its own drawing state and gives Resolume's back afterwards, so update;
+if it still happens, report it with the log.
+
 **The colours are wrong for the picture: greens and yellows where I expected white.** Try the
 other Error Space: Luma Weighted keeps brightness at the expense of hue, RGB the reverse.
 
@@ -327,16 +413,20 @@ Windows  %LOCALAPPDATA%\teletext\logs\teletext.YYYY-MM-DD.log
 
 It records the GL vendor, renderer and version at load, which shader failed if one did, a buffer
 that couldn't be allocated, and at frame 60 the host's clock and the unit the plugin decided it
-is in.
+is in. From v0.1.1 the folder and the file are made with the first line logged, when the plugin
+first sets up its graphics, not when Resolume creates it, and on macOS an apostrophe in your home
+folder's name no longer stops the log being written (before, nothing was ever logged).
 
 ---
 
 ## Known limits
 
-- **Never loaded into Resolume on macOS**, and nothing has driven the controls in a host there.
-  How the twelve controls read in the inspector, what Resolume's clock does to the field counter
-  over a long session, and whether the read-back stall is felt on a busy composition are
-  untested.
+- **In Resolume, only driven through Arena's REST API.** On macOS, v0.1.1 loads in Arena 7.29
+  and its six presets are listed, recalled exactly and drawn as stills on a test picture; nobody
+  has watched it moving in Arena's window. How the twelve controls read in the inspector, what
+  Resolume's clock does to the field counter over a long session, and whether the read-back
+  stall is felt on a busy composition are untested. The v0.1.1 fixes are proven by the harness,
+  not in Resolume. v0.1.1 on Windows: WINDOWS_PENDING.
 - **Hold Graphics is approximate, and bounded.** Under Hold a code cell shows the last mosaic
   *received*, which depends on the path through the row; the programme costs it as the best
   mosaic of the cell before, under the state's own colours, which is exact in the common case of
@@ -359,7 +449,8 @@ is in.
   1920 × 1080, 2560 × 1440 and 4K. Nothing checks the picture at those sizes.
 - **Only ever run on an Apple M4 Max**, although the macOS build contains an Intel slice. On
   Windows, see the note at the top of this guide.
-- **No presets, no audio input** and no OpenFX version.
+- **No Preset control, no audio input** and no OpenFX version. The six presets are only in
+  Resolume's own menu.
 - **There is a browser demo** at [teletext-demo.stoatworks-labs.com](https://teletext-demo.stoatworks-labs.com).
   It's a port to a web page rather than the plugin: the shaders run in WebGL2 and the encoder,
   transmission and decoder are rewritten in JavaScript. The page lists what it doesn't reproduce.
