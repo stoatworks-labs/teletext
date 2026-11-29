@@ -55,6 +55,12 @@ public:
 	/// voting to infer one.
 	void SetClockScaleForTest( double scale );
 
+	/// Clock test hook: the steady clock's reading, in seconds, for the next
+	/// frames; negative (the default) reads the real one. So the harness can
+	/// drive a host clock in milliseconds and let the unit voting decide, in
+	/// lockstep with a wall clock it controls (`txtest --clock`).
+	void SetWallClockForTest( double seconds );
+
 	/// Negative-control hooks, a bitmask of `codes::Perturb`. Always 0 in
 	/// the plugin.
 	void SetPerturbForTest( int bits );
@@ -78,6 +84,26 @@ public:
 	const std::vector< float >& MeansForTest() const
 	{
 		return means;
+	}
+
+	/// Read-backs of the means since construction: one per draw that carries
+	/// a field, none for a draw that does not (`txtest --readback`).
+	int64_t ReadbacksForTest() const
+	{
+		return readbacks;
+	}
+
+	/// Rows run through the encoder since construction: a row whose picture
+	/// and options have not changed since it was last encoded is not.
+	int64_t RowsEncodedForTest() const
+	{
+		return rowsEncoded;
+	}
+
+	/// The last field the page has seen.
+	int64_t LastFieldForTest() const
+	{
+		return page.LastField();
 	}
 
 	/// Everything the operator can reach, in the order Resolume shows them.
@@ -111,7 +137,7 @@ private:
 	/// The host's clock in seconds, whatever unit it arrived in.
 	double nowSeconds();
 
-	void encodeRow( int row, uint8_t* out ) const;
+	void encodeRow( int row, uint8_t* out );
 	void uploadCells();
 
 	ffglex::FFGLShader cellsShader;
@@ -126,6 +152,23 @@ private:
 	teletext::transmission::Page page;            ///< the receiver's page memory
 	std::vector< teletext::decoder::Cell > decoded;///< 24 x 40, what the page shows
 	std::vector< uint8_t > cellBytes;             ///< the cell texture's pixels
+
+	/// Each row's last encoding and what it was encoded from: the encoder is
+	/// a pure function of the row's 40 x 6 linear RGB means and four options.
+	struct RowCache
+	{
+		bool valid           = false;
+		int errorSpace       = 0;
+		bool hold            = false;
+		bool allowBackground = false;
+		bool separated       = false;
+		int perturb          = 0;
+		float rgb[ teletext::codes::kColumns * 6 * 3 ];
+		uint8_t bytes[ teletext::codes::kColumns ];
+	};
+	RowCache rowCache[ teletext::codes::kRows ];
+	int64_t readbacks   = 0;
+	int64_t rowsEncoded = 0;
 	int errorSpace     = 0;
 	bool holdOn        = true;
 	bool allowBackground = true;
@@ -140,6 +183,7 @@ private:
 	int secondsVotes    = 0;
 	int millisVotes     = 0;
 	int clockFrames     = 0;
+	double testWall     = -1.0;///< SetWallClockForTest; < 0 is the real clock
 
 	int perturb = 0;
 	teletext::transmission::ForcedError forced;

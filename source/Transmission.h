@@ -32,7 +32,9 @@ namespace teletext::transmission
 /// PAL fields a second: teletext lives in the 625-line system's VBI.
 constexpr double kFieldRate = 50.0;
 
-/// The most fields one host frame may run; a longer gap is a jump.
+/// The most fields one host frame may run; a longer gap is a jump. A clock
+/// that steps BACK by more than this is a jump too (a scrub, a restart, a
+/// looping host clock); a smaller step back waits for the clock to return.
 constexpr int kMaxFieldsPerFrame = 4;
 
 /// Errors from Signal Quality q in 0..1: the fraction of transmitted bytes
@@ -72,6 +74,12 @@ public:
 
 	/// Forget everything: all spaces, no field seen.
 	void Reset();
+
+	/// Whether Advance( field, ... ) would run any field: a field after the
+	/// last one seen, or a jump back of more than kMaxFieldsPerFrame. The
+	/// same field again -- a repeat draw of one instant, or a frame inside a
+	/// field already sent -- runs nothing.
+	bool Carries( int64_t field ) const;
 
 	/// Run the fields elapsed up to `field`. `encodeRow( r, out )` writes the
 	/// 40 seven-bit codes for row r from the current picture; `header( out )`

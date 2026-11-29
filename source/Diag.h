@@ -20,21 +20,25 @@
 
     **A shader that will not compile.** `InitGL` returns `FF_FAIL` and from
     the operator's side that looks like "the effect does nothing", with no
-    message anywhere; with five passes this also records *which* one, which is
-    the difference between a five-minute fix and an afternoon. The GL vendor
-    and version strings go in next to it, because a shader that compiles on one
-    machine and not on another is a driver answer, not a source answer.
+    message anywhere; with two passes this also records *which* one. The GL
+    vendor and version strings go in next to it, because a shader that
+    compiles on one machine and not on another is a driver answer, not a
+    source answer.
 
-    **A pass buffer that could not be allocated.** This plugin holds two
-    picture-sized float buffers (the scene, and the film's
-    layer coverage), and the failure mode when the driver says no is a black
-    frame with nothing to explain it. What goes in the log is the size asked
-    for, because at 4K those two come to about 265 MB of float texture.
+    **A pass buffer that could not be allocated.** The cells buffer (80 x 72,
+    RGBA32F), and the failure mode when the driver says no is a black frame
+    with nothing to explain it.
+
+    **Opened from InitGL, never from a constructor.** A constructor must take
+    microseconds: Arena 7.29 deinitialises one instance on another thread
+    while it constructs the next, and the SDK's prototype can be deleted
+    mid-instantiateGL behind a slow one. `txtest --construct` holds it to that.
 */
 namespace teletext::diag
 {
 
-/// Open the log file and record the plugin build, once per process.
+/// Make the log folder (mkdir(2), no shell) and record the plugin build,
+/// once per process. InitGL's job; see above.
 void init();
 
 void info( const std::string& message );

@@ -32,13 +32,15 @@
  * ------------------------------------------------------ the readback
  *
  * The plugin reads the 80 x 72 sixel means back with `glGetTexImage( …,
- * GL_FLOAT )` every frame, runs the encoder on the CPU, and uploads a 40 x 24
- * RGBA8 cell texture. The page does exactly that: one `readPixels` of an
- * RGBA32F target as FLOAT (EXT_color_buffer_float), the encoder in JavaScript
- * — whose numbers are IEEE doubles, and whose cost sums stay well inside the
- * range where a double is exact, so the programme's integers are the same
- * integers — and a 40 x 24 RGBA8 upload. It stalls the pipeline where the
- * plugin's does.
+ * GL_FLOAT )` on every frame that carries a field (not on a frame inside a
+ * field already sent, nor while Freeze is on), runs the encoder on the CPU
+ * for the rows whose picture changed, and uploads a 40 x 24 RGBA8 cell
+ * texture. The page does exactly that: one `readPixels` of an RGBA32F target
+ * as FLOAT (EXT_color_buffer_float), the encoder in JavaScript — whose
+ * numbers are IEEE doubles, and whose cost sums stay well inside the range
+ * where a double is exact, so the programme's integers are the same integers
+ * — and a 40 x 24 RGBA8 upload. It stalls the pipeline where the plugin's
+ * does.
  *
  * ------------------------------------------------------- the clock
  *
@@ -623,12 +625,23 @@ class Page {
   /// seven-bit codes for row r from the current picture; `header()` does the
   /// same for row 0 when a header is on (or is null). Returns how many
   /// fields were transmitted.
-  advance(field, rowsPerField, quality, frozen, encode, header) {
-    if (field <= this.lastField) return 0; // no new field (or the clock went backwards)
+  /// Whether advance( field, … ) would run any field: a field after the
+  /// last one seen, or a jump back of more than K_MAX_FIELDS_PER_FRAME (a
+  /// scrub, Restart). The same field again runs nothing.
+  carries(field) {
+    return field > this.lastField || field < this.lastField - K_MAX_FIELDS_PER_FRAME;
+  }
 
-    // Every field elapsed, up to the cap; a longer gap is a jump and runs
-    // only the field it lands on.
-    let from = this.lastField < 0 ? field : this.lastField + 1;
+  advance(field, rowsPerField, quality, frozen, encode, header) {
+    // No new field, or a small step back that the clock will come back
+    // from. A bigger step back is a jump, as a long gap forward is: it used
+    // to wait here until the clock caught up, so Restart froze the page for
+    // as long as it had been running.
+    if (!this.carries(field)) return 0;
+
+    // Every field elapsed, up to the cap; a longer gap (either way) is a
+    // jump and runs only the field it lands on.
+    let from = this.lastField < 0 || field < this.lastField ? field : this.lastField + 1;
     if (field - from + 1 > K_MAX_FIELDS_PER_FRAME) from = field;
 
     let sent = 0;
@@ -944,6 +957,11 @@ function createRenderer(gl, quad) {
   const decoded = new Array(K_COLUMNS);
   const page = new Page();
 
+  // Each row's last encoding and what it was encoded from (Teletext's
+  // RowCache): the encoder is a pure function of the row's means and four
+  // options, so an unchanged row is the bytes it was.
+  const rowCache = Array.from({ length: K_ROWS }, () => ({ key: '', rgb: new Float32Array(K_COLUMNS * 6 * 3), bytes: null }));
+
   // Teletext::encodeRow: the row's 40 cells x 6 sixels of linear RGB, from
   // the read-back means, costed and encoded.
   const encodeOne = (row, errorSpace, options) => {
@@ -958,7 +976,14 @@ function createRenderer(gl, quad) {
         rowRGB[target + 2] = means[texel + 2];
       }
     }
-    return encodeRow(buildCosts(rowRGB, K_COLUMNS, errorSpace), options).bytes;
+    const cached = rowCache[row];
+    const key = `${errorSpace} ${options.hold} ${options.allowBackground} ${options.separated}`;
+    if (cached.bytes && cached.key === key && cached.rgb.every((v, i) => Object.is(v, rowRGB[i]))) return cached.bytes;
+    const bytes = encodeRow(buildCosts(rowRGB, K_COLUMNS, errorSpace), options).bytes;
+    cached.key = key;
+    cached.rgb.set(rowRGB);
+    cached.bytes = bytes;
+    return bytes;
   };
 
   return {
@@ -990,31 +1015,38 @@ function createRenderer(gl, quad) {
       // renders its clip at the canvas size, so the layout is the picture's.
       const lay = computeLayout(gridFit, width, height);
 
+      // Whether this frame carries a field: only then is a row encoded, so
+      // only then are the means read back (not on a frame inside a field
+      // already sent, nor while Freeze is on).
+      const field = fieldIndex(time);
+      const transmits = !frozen && page.carries(field);
+
       //------------------------------------------------------------------
       // 1. Cells: the sixel means, in linear light.
       //------------------------------------------------------------------
       cells.ensure(K_SIXEL_COLS, K_SIXEL_ROWS, gl.RGBA32F);
-      cells.bind();
-      gl.disable(gl.BLEND);
-      cellsShader.use();
-      bindTexture(gl, 0, picture.texture);
-      cellsShader.setSampler('InputTexture', 0);
-      gl.uniform2i(cellsShader.location('InputSize'), width, height);
-      cellsShader.set('DrawOrigin', lay.drawX, lay.drawY);
-      cellsShader.set('DotSize', lay.dotW, lay.dotH);
-      quad.draw();
+      if (transmits) {
+        cells.bind();
+        gl.disable(gl.BLEND);
+        cellsShader.use();
+        bindTexture(gl, 0, picture.texture);
+        cellsShader.setSampler('InputTexture', 0);
+        gl.uniform2i(cellsShader.location('InputSize'), width, height);
+        cellsShader.set('DrawOrigin', lay.drawX, lay.drawY);
+        cellsShader.set('DotSize', lay.dotW, lay.dotH);
+        quad.draw();
 
-      // Read them back: 80 x 72 x 4 floats. The one stall, and the price of
-      // an encoder that is exact.
-      gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
-      gl.readPixels(0, 0, K_SIXEL_COLS, K_SIXEL_ROWS, gl.RGBA, gl.FLOAT, means);
+        // Read them back: 80 x 72 x 4 floats. The one stall, and the price of
+        // an encoder that is exact.
+        gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+        gl.readPixels(0, 0, K_SIXEL_COLS, K_SIXEL_ROWS, gl.RGBA, gl.FLOAT, means);
+      }
 
       //------------------------------------------------------------------
       // 2. The transmission: the fields elapsed since the last frame, each
       // carrying its rows of the page encoded from THIS frame's means.
       //------------------------------------------------------------------
       const started = performance.now();
-      const field = fieldIndex(time);
       const header = headerOn ? () => composeHeader(pageNumber, time) : null;
       const sent = page.advance(field, rowsPerField, quality, frozen, (row) => encodeOne(row, errorSpace, options), header);
 
@@ -1176,7 +1208,7 @@ const demo = mountDemo({
   differences: [
     'The CPU half of this plugin is a PORT, not the plugin’s own code. Teletext reads the 80 × 72 sixel means back to the CPU and runs a Viterbi programme per row over the decoder’s state, transmits the page a few rows per 50 Hz field through a channel that flips bits, and decodes it — Encoder.cpp, Transmission.cpp, Decoder.cpp, Header.cpp, Layout.cpp and the frame sequence in Teletext::ProcessOpenGL. All of that is ported here function for function, because without it the page would have no cells to draw. Nothing checks a port but a reader; the repository’s txtest checks the C++ against an exhaustive search and has never heard of this page.',
     'The GPU half is not a port. The cells pass and the render pass are the plugin’s own GLSL, and demo/tools/check_shaders.py fails the repository’s verify script if a character of either shader (or the shared vertex shader) drifts.',
-    'The sixel means are read back from the GPU with readPixels as floats every frame, exactly as the plugin’s glGetTexImage does, and stall the pipeline where it does. The cost table is built from the same floats in double, quantised to the same integers.',
+    'The sixel means are read back from the GPU with readPixels as floats on every frame that carries a field, exactly as the plugin’s glGetTexImage does, and stall the pipeline where it does. The cost table is built from the same floats in double, quantised to the same integers.',
     'Fields run on the page’s clock with its unit declared as seconds, as the repository’s harness declares it. The plugin votes on Resolume’s clock unit over its first frames; that vote never runs here. Restart sends the clock to zero and the page memory keeps what it had, exactly as the plugin’s does across a scrub.',
     'Rows per Field and Page Number are FF_TYPE_INTEGER in the plugin. The kit has no integer control, so they are dropdowns of every value in the plugin’s range.',
     'The plugin’s Perturb test hooks, its greedy encoder (a negative control) and its forced-error hook are not ported: none of them is part of what the plugin does in a host.',

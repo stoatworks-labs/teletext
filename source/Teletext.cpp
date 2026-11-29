@@ -1,10 +1,13 @@
 #include "Teletext.h"
 
+#include "ArenaPresets.h"
+
 #include "Codes.h"
 #include "Controls.h"
 #include "Diag.h"
 #include "Encoder.h"
 #include "Font.h"
+#include "GLState.h"
 #include "Header.h"
 #include "Layout.h"
 #include "Shaders.h"
@@ -14,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <string>
 
 using namespace ffglex;
@@ -56,6 +60,18 @@ std::string glStringOrUnknown( GLenum name )
 } // namespace
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	teletext::diag::init();
+	teletext::diag::info( message );
+}
+} // namespace
+
 Teletext::Teletext()
 {
 	SetMinInputs( 1 );
@@ -143,12 +159,27 @@ Teletext::Teletext()
 
 	FFGLLog::LogToHost( "Created Teletext effect" );
 
-	diag::init();
+	//No diag::init() here: InitGL opens the log. A constructor must take
+	//microseconds -- Arena 7.29 deinitialises one instance on another thread
+	//while it constructs the next, and the SDK's prototype can be deleted
+	//mid-instantiateGL behind a slow one -- and the first construction in the
+	//process used to fork a shell for `mkdir -p` and write the log's first
+	//line. `txtest --construct` holds it to that.
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 //---------------------------------------------------------------------------
 FFResult Teletext::InitGL( const FFGLViewportStruct* vp )
 {
+	//The font and cell uploads set the unpack alignment, and the quad's
+	//setup binds a vertex array and an array buffer through scopes that
+	//leave 0 behind; the host's go back. See GLState.h.
+	const HostGLState hostState;
+
+	diag::init();//once per process; makes the log folder, with mkdir(2)
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR )
 	            + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) );
@@ -215,6 +246,8 @@ FFResult Teletext::InitGL( const FFGLViewportStruct* vp )
 	}
 
 	page.Reset();
+	for( RowCache& cached : rowCache )
+		cached.valid = false;
 	diag::info( "initialised" );
 
 	//Use base-class init as the success result so it retains the viewport.
@@ -233,7 +266,7 @@ FFResult Teletext::SetTime( double time )
 //sits between 1 and 1000.
 double Teletext::nowSeconds()
 {
-	const double wallNow = wallSeconds();
+	const double wallNow = testWall >= 0.0 ? testWall : wallSeconds();
 	if( wallStart < 0.0 )
 		wallStart = wallNow;
 
@@ -270,7 +303,7 @@ double Teletext::nowSeconds()
 }
 
 //---------------------------------------------------------------------------
-void Teletext::encodeRow( int row, uint8_t* out ) const
+void Teletext::encodeRow( int row, uint8_t* out )
 {
 	//The row's 40 cells x 6 sixels of linear RGB, from the read-back means.
 	float rgb[ codes::kColumns * 6 * 3 ];
@@ -286,6 +319,19 @@ void Teletext::encodeRow( int row, uint8_t* out ) const
 			target[ 2 ]         = texel[ 2 ];
 		}
 
+	//The encoder is a pure function of these floats and the four options,
+	//so a row whose picture has not changed since it was last encoded -- a
+	//still, the static part of a clip, or the same frame carried by a second
+	//field in one draw (a composition below 50 fps at a high Rows per Field)
+	//-- is the bytes it was, without the programme's 0.07 ms.
+	RowCache& cached = rowCache[ row ];
+	if( cached.valid && cached.errorSpace == errorSpace && cached.hold == holdOn && cached.allowBackground == allowBackground
+	    && cached.separated == separated && cached.perturb == perturb && std::memcmp( cached.rgb, rgb, sizeof( rgb ) ) == 0 )
+	{
+		std::copy( cached.bytes, cached.bytes + codes::kColumns, out );
+		return;
+	}
+
 	encoder::CostTable table;
 	encoder::BuildCosts( rgb, codes::kColumns, errorSpace, table );
 
@@ -297,6 +343,16 @@ void Teletext::encodeRow( int row, uint8_t* out ) const
 
 	const encoder::Result result = encoder::EncodeRow( table, options );
 	std::copy( result.bytes, result.bytes + codes::kColumns, out );
+	++rowsEncoded;
+
+	cached.valid           = true;
+	cached.errorSpace      = errorSpace;
+	cached.hold            = holdOn;
+	cached.allowBackground = allowBackground;
+	cached.separated       = separated;
+	cached.perturb         = perturb;
+	std::memcpy( cached.rgb, rgb, sizeof( rgb ) );
+	std::copy( result.bytes, result.bytes + codes::kColumns, cached.bytes );
 }
 
 void Teletext::uploadCells()
@@ -335,10 +391,14 @@ FFResult Teletext::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	const int width  = static_cast< int >( input.Width );
 	const int height = static_cast< int >( input.Height );
 
-	//The host's viewport, read before anything of ours changes it.
-	//ScopedFBOBinding restores the framebuffer binding and only that.
-	GLint hostViewport[ 4 ] = { 0, 0, 0, 0 };
-	glGetIntegerv( GL_VIEWPORT, hostViewport );
+	//Everything of the host's we touch, back as it was on every way out; and
+	//no blend, depth, scissor, cull or pixel buffer while we draw and read.
+	//See GLState.h.
+	const HostGLState hostState;
+
+	//The host's viewport, for the render pass. The cells pass sets its own;
+	//hostState puts the host's back on the way out.
+	const GLint* const hostViewport = hostState.viewport;
 
 	//---------------------------------------------------------------------
 	// The clock. One thing reads it: the field counter (and the header's
@@ -385,9 +445,21 @@ FFResult Teletext::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 
 	const FFGLTexCoords maxCoords = GetMaxGLTexCoords( input );
 
+	//Whether this draw carries a field. The page changes only when one goes
+	//out, and only then is a row encoded, so only then are the means read:
+	//not on the repeat draws Resolume makes of every instant (its preview,
+	//its output, its thumbnails, at the same host time), not on the frame in
+	//six at 60 fps that falls inside a field already sent, and not while
+	//Freeze is on. The read-back is a full pipeline stall, so each one
+	//skipped is the GPU's whole queue not waited for.
+	const int64_t field   = transmission::FieldIndex( now );
+	const bool transmits  = !frozen && page.Carries( field );
+	const bool meansShown = ( perturb & codes::kPerturbNoQuantise ) != 0;//the render pass reads them
+
 	//---------------------------------------------------------------------
 	// 1. Cells: the sixel means, in linear light.
 	//---------------------------------------------------------------------
+	if( transmits || meansShown )
 	{
 		ScopedFBOBinding fbo( cells.GetGLID(), ScopedFBOBinding::RB_REVERT );
 		cells.ResizeViewPort();
@@ -404,16 +476,19 @@ FFResult Teletext::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 
 	//Read them back: 80 x 72 x 4 floats, 92 KB. The one stall in the plugin,
 	//and the price of an encoder that is exact.
-	glBindTexture( GL_TEXTURE_2D, cells.TextureID() );
-	glPixelStorei( GL_PACK_ALIGNMENT, 1 );
-	glGetTexImage( GL_TEXTURE_2D, 0, GL_RGBA, GL_FLOAT, means.data() );
-	glBindTexture( GL_TEXTURE_2D, 0 );
+	if( transmits )
+	{
+		glBindTexture( GL_TEXTURE_2D, cells.TextureID() );
+		glPixelStorei( GL_PACK_ALIGNMENT, 1 );
+		glGetTexImage( GL_TEXTURE_2D, 0, GL_RGBA, GL_FLOAT, means.data() );
+		glBindTexture( GL_TEXTURE_2D, 0 );
+		++readbacks;
+	}
 
 	//---------------------------------------------------------------------
 	// 2. The transmission: the fields elapsed since the last frame, each
 	// carrying its rows of the page encoded from THIS frame's means.
 	//---------------------------------------------------------------------
-	const int64_t field = transmission::FieldIndex( now );
 	std::function< void( uint8_t* ) > header;
 	if( headerOn )
 		header = [ & ]( uint8_t* out ) { header::Compose( pageNumber, now, out ); };
@@ -526,6 +601,11 @@ FFResult Teletext::SetTextParameter( unsigned int index, const char* value )
 void Teletext::SetClockScaleForTest( double scale )
 {
 	clockScale = scale;
+}
+
+void Teletext::SetWallClockForTest( double seconds )
+{
+	testWall = seconds;
 }
 
 void Teletext::SetPerturbForTest( int bits )

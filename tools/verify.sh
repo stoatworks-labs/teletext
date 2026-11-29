@@ -28,9 +28,29 @@
 #                   --carriage   row r shows the frame of the field that
 #                                carried it, through a resize
 #                   --parity     one bit blanks, two bits change, none moves
+#                   --readback   a draw that carries no field (a repeat draw
+#                                of an instant, a frame inside a field, Freeze)
+#                                reads nothing back, and a row whose picture
+#                                has not changed is not encoded again
+#                   --rewind     a clock that jumps back brings the page in
+#                                again; a small step back waits
+#                   --clock      a host in milliseconds, as Resolume: the unit
+#                                voting decides it, and the page runs on the
+#                                host's 50 Hz from the switch on
+#                   --glstate    the host's GL state comes back as it was, and
+#                                none of it (blend, scissor, cull, a pack or
+#                                unpack buffer) reaches the passes
 #                   --negative   every one of those FAILS on a perturbed model
 #   pipe          the fleet's --pipe frame format: whole frames only, an
 #                 unknown cue refused, a closed stdout is exit 1 not SIGPIPE
+#   construct     a constructor takes microseconds and touches no file: the
+#                 log folder is InitGL's job, made with mkdir(2). Once with a
+#                 quote in the folder's name (a shell-quoted mkdir fails on it)
+#                 and once without (the old constructor made it).
+#   repeat        Resolume draws each instant two or more times (preview,
+#                 output, thumbnails) at the same host time: every frame drawn
+#                 three times must give the same picture, byte for byte, as
+#                 drawn once.
 #   sweep         does every control change the picture
 #   bench         the render cost, for the record. Not pass/fail.
 #   registration  does the bundle contain a plugin at all -- a file-scope
@@ -144,7 +164,7 @@ fi
 
 for size in 320x180 1280x720; do
 	step "checks at $size"
-	for check in gap palette separated carriage parity negative; do
+	for check in gap palette separated carriage parity readback rewind clock glstate negative; do
 		if out=$("$TXTEST" --$check --size $size 2>&1); then
 			pass "txtest --$check: $( printf '%s\n' "$out" | grep -v '^$' | tail -1 )"
 		else
@@ -191,6 +211,53 @@ else
 	fail "a closed stdout gave exit $status, not 1"
 fi
 rm -f "$raw" "$cues"
+
+#---------------------------------------------------------------------------
+# The constructor: each run is a process of its own, because the log is
+# opened once per process. txtest makes a fresh folder with a quote in its
+# name unless TELETEXT_LOG_DIR names one; the second run names a plain one.
+#---------------------------------------------------------------------------
+step "construct"
+plain="$( mktemp -d )"
+for label in "a quote in the log folder's name" "a plain log folder"; do
+	if [ "$label" = "a plain log folder" ]; then
+		out=$( TELETEXT_LOG_DIR="$plain/logs" "$TXTEST" --construct --size 320x180 2>&1 )
+	else
+		out=$( env -u TELETEXT_LOG_DIR "$TXTEST" --construct --size 320x180 2>&1 )
+	fi
+	if [ $? -eq 0 ]; then
+		pass "$label: $( printf '%s\n' "$out" | grep '^construct: [0-9]' )"
+	else
+		fail "txtest --construct, $label"
+		printf '%s\n' "$out" | sed 's/^/      /'
+	fi
+done
+rm -rf "$plain"
+
+#---------------------------------------------------------------------------
+# Each instant drawn three times, as Resolume draws its preview, its output and
+# its thumbnails, must be the picture drawn once: nothing may step per call.
+# The header's clock, bit errors (Signal Quality 0.5), two rows a field so the
+# page tears, and Hold, over 40 frames of the moving card. The control: frame
+# 39 against frame 40 must differ, or the comparison could see nothing.
+#---------------------------------------------------------------------------
+step "repeat"
+dir="$( mktemp -d )"
+args=( --size 320x180 --set "Signal Quality=0.5" --set "Rows per Field=2" )
+if "$TXTEST" "${args[@]}" --frames 40 --repeat 1 --out "$dir/once.png" >/dev/null 2>&1 \
+   && "$TXTEST" "${args[@]}" --frames 40 --repeat 3 --out "$dir/thrice.png" >/dev/null 2>&1 \
+   && "$TXTEST" "${args[@]}" --frames 39 --repeat 1 --out "$dir/before.png" >/dev/null 2>&1; then
+	if cmp -s "$dir/once.png" "$dir/before.png"; then
+		fail "frames 39 and 40 render the same -- the repeat comparison cannot see a difference"
+	elif cmp -s "$dir/once.png" "$dir/thrice.png"; then
+		pass "40 frames drawn three times each are byte-identical to drawn once (and frame 39 differs from 40)"
+	else
+		fail "drawing each frame three times changes the picture -- something steps per call, not per host time"
+	fi
+else
+	fail "txtest --repeat did not render"
+fi
+rm -rf "$dir"
 
 step "sweep"
 for size in 320x180 480x270; do
@@ -266,6 +333,22 @@ if [ "$(uname)" = "Darwin" ] && [ -d "$BUNDLE" ]; then
 	else
 		printf '   skipped: oxbow not built at %s\n' "$OXBOW"
 	fi
+fi
+
+# ---------------------------------------------------------------------------
+# Arena presets: the XML compiled into the plugin (presets/arena/**.xml) must be
+# what presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+# ---------------------------------------------------------------------------
+step "Arena presets"
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	pass "presets/arena/**.xml agrees with presets/arena.json"
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
 fi
 
 printf '\n'

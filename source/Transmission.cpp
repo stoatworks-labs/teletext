@@ -50,16 +50,26 @@ void Page::Reset()
 	lastField = -1;
 }
 
+bool Page::Carries( int64_t field ) const
+{
+	return field > lastField || field < lastField - kMaxFieldsPerFrame;
+}
+
 void Page::Advance( int64_t field, int rowsPerField, double quality, bool frozen, int perturb,
                     const std::function< void( int, uint8_t* ) >& encodeRow,
                     const std::function< void( uint8_t* ) >& header, const ForcedError& forced )
 {
-	if( field <= lastField )
-		return;//the clock has not reached a new field (or went backwards)
+	//The clock has not reached a new field, or stepped back a few fields and
+	//will be back. A step back of more than that is a jump: it used to wait
+	//here too, until the clock caught up with the field it had left -- so a
+	//host clock that restarted or looped froze the page for as long as it had
+	//been running, and the demo's Restart did the same.
+	if( !Carries( field ) )
+		return;
 
-	//Every field elapsed, up to the cap; a longer gap is a jump and runs only
-	//the field it lands on.
-	int64_t from = lastField < 0 ? field : lastField + 1;
+	//Every field elapsed, up to the cap; a longer gap (either way) is a jump
+	//and runs only the field it lands on.
+	int64_t from = ( lastField < 0 || field < lastField ) ? field : lastField + 1;
 	if( field - from + 1 > kMaxFieldsPerFrame )
 		from = field;
 

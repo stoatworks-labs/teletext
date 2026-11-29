@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Separated Grid" uniqueId="TX01" className="SW Teletext">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Teletext" type="DryWetEffect" uniqueTypeId="TX01" uniqueId="6747153434677" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Teletext" type="FFGLEffect" uniqueTypeId="TX01" uniqueId="2346222719393" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamChoice name="Error Space" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <Param name="Hold Graphics" T="BOOL" default="1" value="1"/>
+        <Param name="Allow Background" T="BOOL" default="1" value="1"/>
+        <Param name="Separated" T="BOOL" default="0" value="1"/>
+        <ParamRange name="Rows per Field" T="DOUBLE" default="4" value="4">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Signal Quality" T="DOUBLE" default="1" value="1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <Param name="Header" T="BOOL" default="1" value="0"/>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="TX01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>

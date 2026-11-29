@@ -1,0 +1,88 @@
+{
+  "SW Teletext": {
+    "kind": "effect",
+    "uid": "TX01",
+    "keep": [
+      "Grid Fit",
+      "Page Number",
+      "Freeze",
+      "Show Codes",
+      "Mix",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Clean Broadcast",
+        "params": {
+          "Error Space": "RGB",
+          "Hold Graphics": true,
+          "Allow Background": true,
+          "Separated": false,
+          "Rows per Field": 4,
+          "Signal Quality": 1.0,
+          "Header": true
+        }
+      },
+      {
+        "name": "The Gap Laid Bare",
+        "params": {
+          "Error Space": "RGB",
+          "Hold Graphics": false,
+          "Allow Background": false,
+          "Separated": false,
+          "Rows per Field": 4,
+          "Signal Quality": 1.0,
+          "Header": true
+        }
+      },
+      {
+        "name": "Slow Tear",
+        "params": {
+          "Error Space": "RGB",
+          "Hold Graphics": true,
+          "Allow Background": true,
+          "Separated": false,
+          "Rows per Field": 1,
+          "Signal Quality": 1.0,
+          "Header": true
+        }
+      },
+      {
+        "name": "Bad Reception",
+        "params": {
+          "Error Space": "RGB",
+          "Hold Graphics": true,
+          "Allow Background": true,
+          "Separated": false,
+          "Rows per Field": 4,
+          "Signal Quality": 0.45,
+          "Header": true
+        }
+      },
+      {
+        "name": "Separated Grid",
+        "params": {
+          "Error Space": "RGB",
+          "Hold Graphics": true,
+          "Allow Background": true,
+          "Separated": true,
+          "Rows per Field": 4,
+          "Signal Quality": 1.0,
+          "Header": false
+        }
+      },
+      {
+        "name": "Live Luma Mosaic",
+        "params": {
+          "Error Space": "Luma Weighted",
+          "Hold Graphics": true,
+          "Allow Background": true,
+          "Separated": false,
+          "Rows per Field": 24,
+          "Signal Quality": 1.0,
+          "Header": false
+        }
+      }
+    ]
+  }
+}
