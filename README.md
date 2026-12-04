@@ -6,7 +6,7 @@
 > recalled exactly and drawn there as stills on a test picture, never watched moving. It has
 > also run in [oxbow](https://github.com/stoatworks-labs/oxbow), which is a working FFGL host
 > but isn't Resolume. On Windows, v0.1.0 ran in Resolume Arena 7.27.1, on software rendering;
-> v0.1.1 on Windows: WINDOWS_PENDING. Everything else is measured by an offline harness that
+> v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks, and its one failure was controls that can't act on its single still picture. Everything else is measured by an offline harness that
 > drives the plugin class itself in a headless GL context and reads each claim back off the
 > picture: the row encoder matches an exhaustive search exactly, every output pixel is one of
 > the eight colours, and a single-bit error blanks its cell without moving a row. Nine negative
@@ -256,7 +256,7 @@ CGL context, plus an `oxbow` load. How the twelve controls read in Arena's inspe
 the page arriving row by row in Arena's own window, what the host's clock does to the
 field counter over a long session, and whether the read-back stall is felt on a busy
 composition haven't been tested.
-On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1 on software rendering (win-lab, Mesa llvmpipe, no GPU, 2026-09-24), with all 18 host controls matching the declaration, and Arena's log stays clean: 8 of the fleet Arena gate's 9 checks, in two runs. The ninth, controls, read Rows per Field and Freeze as dead both times, because the gate holds a still picture: a still page comes round in under a second at any Rows per Field, and a frozen still is the same still; `--carriage` measures the first and the sweep the second. Software rendering says nothing about a GPU or about speed. v0.1.1 on Windows: WINDOWS_PENDING.
+On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1 on software rendering (win-lab, Mesa llvmpipe, no GPU, 2026-09-24), with all 18 host controls matching the declaration, and Arena's log stays clean: 8 of the fleet Arena gate's 9 checks, in two runs. The ninth, controls, read Rows per Field and Freeze as dead both times, because the gate holds a still picture: a still page comes round in under a second at any Rows per Field, and a frozen still is the same still; `--carriage` measures the first and the sweep the second. Software rendering says nothing about a GPU or about speed. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks, and its one failure was controls that can't act on its single still picture.
 I've seen the look on the synthetic test card and, through the harness's `--pipe`,
 on Resolume's bundled demo clips for the project video. Eight colours and nothing
 in between means a dark clip loses its mid-tones to black, so the guide says to lift a

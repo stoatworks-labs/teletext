@@ -5,7 +5,7 @@ Arena/Avenue. C++/GLSL, CMake MODULE → universal `.bundle` (macOS) + Windows `
 v0.1.0 released 2026-09-24; v0.1.1 next (the Arena presets and the host fixes). On macOS
 Resolume has only driven it through REST (Arena 7.29: v0.1.1 loads, six presets listed,
 recalled exactly, drawn as stills). On Windows v0.1.0 ran in Arena on software rendering, 8/9
-on the fleet gate; v0.1.1 on Windows: WINDOWS_PENDING.
+on the fleet gate; v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks, and its one failure was controls that can't act on its single still picture.
 
 Read `AGENTS.md` before changing the encoder, the decoder, the transmission or the cell
 geometry.
@@ -161,7 +161,7 @@ geometry.
   (`shots`), never checked moving. Everything else is measured offline on macOS, plus an
   `oxbow` load. On Windows the v0.1.0 DLL ran in Arena 7.27.1 on win-lab (software
   rendering): 8/9 on the fleet gate, Rows per Field and Freeze unprovable on a still.
-  v0.1.1 on Windows: WINDOWS_PENDING.
+  v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks, and its one failure was controls that can't act on its single still picture.
 - Seen on the synthetic card and, through `--pipe`, on Resolume's demo clips (the video).
 - No OpenFX port, no Preset control (the six presets are Arena-only).
 - The demo (`demo/plugin.js`) has v0.1.1's clock-back jump, read-back skip and row cache;

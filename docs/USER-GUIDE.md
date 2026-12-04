@@ -38,7 +38,7 @@ black, because the code that changes the colour takes up a cell.*
 > moving there, in two runs, because the gate's picture is a still: a still page comes round in
 > under a second at any Rows per Field, and a frozen still is the same still. The harness's
 > `--carriage` check measures the first and its sweep the second. v0.1.1 on Windows:
-> WINDOWS_PENDING.
+> Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks, and its one failure was controls that can't act on its single still picture.
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
@@ -426,7 +426,7 @@ folder's name no longer stops the log being written (before, nothing was ever lo
   has watched it moving in Arena's window. How the twelve controls read in the inspector, what
   Resolume's clock does to the field counter over a long session, and whether the read-back
   stall is felt on a busy composition are untested. The v0.1.1 fixes are proven by the harness,
-  not in Resolume. v0.1.1 on Windows: WINDOWS_PENDING.
+  not in Resolume. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks, and its one failure was controls that can't act on its single still picture.
 - **Hold Graphics is approximate, and bounded.** Under Hold a code cell shows the last mosaic
   *received*, which depends on the path through the row; the programme costs it as the best
   mosaic of the cell before, under the state's own colours, which is exact in the common case of

@@ -25,7 +25,7 @@ habits, found for v0.1.1" in the traps: no shell in the constructor, the host's 
 state given back, a read-back only on a draw that sends a field, rows encoded once,
 and a clock that can go back. Opaque output is byte-identical to v0.1.0 (12 renders
 and 2 `--pipe` streams compared). On macOS Resolume has only driven it through its
-REST API (the presets); v0.1.1 on Windows: WINDOWS_PENDING.
+REST API (the presets); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks, and its one failure was controls that can't act on its single still picture.
 
 ---
 
@@ -499,7 +499,7 @@ measured; the same at 320 x 180 and 1280 x 720 unless shown:
   times, because the gate's carrier is a still: a still page comes round in under a
   second at any Rows per Field, and a frozen still is the same still. Software
   rendering says nothing about a GPU or about speed. v0.1.1 on Windows:
-  WINDOWS_PENDING.
+  Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 8 checks, and its one failure was controls that can't act on its single still picture.
 - **Footage has only been seen through `--pipe`** (the project video, on Resolume's
   bundled demo clips): a dark clip loses its mid-tones to black, as eight colours must.
   Nothing in a host has shown footage.
