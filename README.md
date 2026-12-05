@@ -38,15 +38,15 @@ recording of a screen, and the clips are Resolume's bundled demo media.*
 
 ## Download
 
-**[v0.1.0](https://github.com/stoatworks-labs/teletext/releases/tag/v0.1.0)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.1](https://github.com/stoatworks-labs/teletext/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`teletext-0.1.0-macos-universal.dmg`](https://github.com/stoatworks-labs/teletext/releases/download/v0.1.0/teletext-0.1.0-macos-universal.dmg) | 239 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`teletext-macos-universal.zip`](https://github.com/stoatworks-labs/teletext/releases/latest/download/teletext-macos-universal.zip) | 200 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`teletext-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/teletext/releases/download/v0.1.1/teletext-0.1.1-macos-universal.dmg) | 281 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`teletext-macos-universal.zip`](https://github.com/stoatworks-labs/teletext/releases/latest/download/teletext-macos-universal.zip) | 235 KB |
 
 </details>
 
@@ -55,8 +55,8 @@ recording of a screen, and the clips are Resolume's bundled demo media.*
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`teletext-0.1.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/teletext/releases/download/v0.1.0/teletext-0.1.0-windows-x86_64-setup.exe) | 228 KB |
-| x64 · .zip archive | [`teletext-windows-x86_64.zip`](https://github.com/stoatworks-labs/teletext/releases/latest/download/teletext-windows-x86_64.zip) | 122 KB |
+| x64 · .exe installer | [`teletext-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/teletext/releases/download/v0.1.1/teletext-0.1.1-windows-x86_64-setup.exe) | 274 KB |
+| x64 · .zip archive | [`teletext-windows-x86_64.zip`](https://github.com/stoatworks-labs/teletext/releases/latest/download/teletext-windows-x86_64.zip) | 148 KB |
 
 </details>
 
